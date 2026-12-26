@@ -221,6 +221,9 @@ def search(sets, need):
                 kids.append(v)
         if r1 == 2:
             for v in kids:
+                c = v & ~nbd[v & -v]
+                if c and c & ~nbd[c & -c]:
+                    continue
                 for s in covd[v & -v]:
                     w = v & ~s
                     if not w:
