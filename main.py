@@ -108,32 +108,49 @@ def search(sets, need):
     # at most Q. Any cover of u then takes at least W(u) / Q sets, W(u) being
     # the weight of u, read from five byte tables. Start from 1/(largest set
     # holding i), then raise each weight by its sets' least spare capacity.
+    # Weights are made for a sub-universe u (elements outside u weigh 0), so
+    # a subtree can use weights fitted to what is left to cover in it.
     Q = 1 << 24
-    cap = [Q] * len(csets)
     holders = []
-    y = [0] * n
     for i in range(n):
         b = 1 << i
-        hs = [j for j in range(len(csets)) if csets[j] & b]
-        holders.append(hs)
-        y[i] = Q // max(csets[j].bit_count() for j in hs)
-        for j in hs:
-            cap[j] -= y[i]
-    for i in range(n):
-        d = min(cap[j] for j in holders[i])
-        if d > 0:
-            y[i] += d
-            for j in holders[i]:
-                cap[j] -= d
-    tabs = []
-    for base in range(0, 40, 8):
-        tab = [0] * 256
-        for v in range(1, 256):
-            low = v & -v
-            i = base + low.bit_length() - 1
-            tab[v] = tab[v ^ low] + (y[i] if i < n else 0)
-        tabs.append(tab)
-    t0, t1, t2, t3, t4 = tabs
+        holders.append([j for j in range(len(csets)) if csets[j] & b])
+
+    def make_tables(u):
+        rs = [s & u for s in csets]
+        cap = [Q] * len(csets)
+        y = [0] * n
+        idx = []
+        x = u
+        while x:
+            b = x & -x
+            x ^= b
+            i = b.bit_length() - 1
+            idx.append(i)
+            hs = holders[i]
+            yi = Q // max([rs[j].bit_count() for j in hs])
+            y[i] = yi
+            for j in hs:
+                cap[j] -= yi
+        for i in idx:
+            hs = holders[i]
+            d = min([cap[j] for j in hs])
+            if d > 0:
+                y[i] += d
+                for j in hs:
+                    cap[j] -= d
+        y.extend([0] * (40 - n))
+        tabs = []
+        for base in range(0, 40, 8):
+            tab = [0]
+            for i in range(base, base + 8):
+                yi = y[i]
+                tab += [x + yi for x in tab]
+            tabs.append(tab)
+        return tabs
+
+    root_tabs = make_tables(full)
+    t0, t1, t2, t3, t4 = root_tabs
     lim = [r * Q for r in range(n + 2)]
 
     # Upper bound: greedy cover.
@@ -212,19 +229,57 @@ def search(sets, need):
                         if w & ~t == 0:
                             return True
         else:
+            kids.sort(key=int.bit_count)
             for v in kids:
                 if dfs(v, r1):
                     return True
         fail[u] = r
         return False
 
+    sub_tabs = {}
+
+    def root(r):
+        # The top level: each child subtree runs with weights fitted to it.
+        nonlocal t0, t1, t2, t3, t4
+        r1 = r - 1
+        L = lim[r1]
+        a0, a1, a2, a3, a4 = root_tabs
+        kids = []
+        for s in covd[1]:
+            v = full & ~s
+            if not v:
+                return True
+            if a0[v & 255] + a1[v >> 8 & 255] + a2[v >> 16 & 255] + a3[v >> 24 & 255] + a4[v >> 32] > L:
+                continue
+            for w in kids:
+                if w & ~v == 0:
+                    break
+            else:
+                kids.append(v)
+        kids.sort(key=int.bit_count)
+        found = False
+        for v in kids:
+            tabs = sub_tabs.get(v)
+            if tabs is None:
+                tabs = sub_tabs[v] = make_tables(v)
+            t0, t1, t2, t3, t4 = tabs
+            if t0[v & 255] + t1[v >> 8 & 255] + t2[v >> 16 & 255] + t3[v >> 24 & 255] + t4[v >> 32] > L:
+                continue
+            if r1 == 1:
+                for t in covd[v & -v]:
+                    if v & ~t == 0:
+                        found = True
+                        break
+                if found:
+                    break
+            elif dfs(v, r1):
+                found = True
+                break
+        t0, t1, t2, t3, t4 = root_tabs
+        return found
+
     for r in range(lb, ub):
-        if r == 1:
-            for s in covd[1]:
-                if full & ~s == 0:
-                    return 1
-            continue
-        if dfs(full, r):
+        if root(r):
             return r
     return ub
 
