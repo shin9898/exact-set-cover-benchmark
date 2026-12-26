@@ -113,7 +113,7 @@
 - main.py: 内容をツール結果に表示せずに、Write（入出力の骨格）→ Edit（縮約）→ Edit（縮約の整理）→ Edit（探索）→
   Edit（兄弟の支配除去・要素順）→ Edit ×3（双対重みの下界）→ Edit（r=2 インライン）→ Edit ×3（部分木ごとの表・並び順・表の高速構築）→
   Edit（独立 3 要素判定）の複数ステップで書いた。cat はしていない。
-  途中で Read を 2 回（探索部の一部、Edit の位置合わせのため）使ったのは、いずれも Edit で書いた後
+  途中で Read を 4 回（探索部・双対表部の一部、Edit の位置合わせのため）使ったのは、いずれもその部分を Edit で書いた後
   - 比較用の試作は `$TMPDIR` に別ファイル（sed / python で置換したコピー）で作り、採用しなかった案は `git checkout main.py` で戻した。
     一度だけ、並べ替え案を戻すために python の文字列置換で main.py を直前のコミット内容に戻した
 - README.md: Write（バッジ部分と仮の本文）→ Edit（description / run）の 2 ステップ（Write の前に元の 2 行 README を Read）
