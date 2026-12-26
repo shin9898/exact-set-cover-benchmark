@@ -202,9 +202,19 @@ def search(sets, need):
                     break
             else:
                 kids.append(v)
-        for v in kids:
-            if dfs(v, r1):
-                return True
+        if r1 == 2:
+            for v in kids:
+                for s in covd[v & -v]:
+                    w = v & ~s
+                    if not w:
+                        return True
+                    for t in covd[w & -w]:
+                        if w & ~t == 0:
+                            return True
+        else:
+            for v in kids:
+                if dfs(v, r1):
+                    return True
         fail[u] = r
         return False
 
