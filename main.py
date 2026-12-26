@@ -80,8 +80,8 @@ def search(sets, need):
         for s in sets:
             if s & b:
                 d += 1
-                w += s.bit_count()
-        elems.append((d, w, b))
+                w |= s
+        elems.append((w.bit_count(), d, b))
     elems.sort()
     n = len(elems)
     csets = []
@@ -104,6 +104,38 @@ def search(sets, need):
         nbd[b] = nb
     full = (1 << n) - 1
 
+    # Fixed dual weights: y[i] >= 0 with the weights of every set summing to
+    # at most Q. Any cover of u then takes at least W(u) / Q sets, W(u) being
+    # the weight of u, read from five byte tables. Start from 1/(largest set
+    # holding i), then raise each weight by its sets' least spare capacity.
+    Q = 1 << 24
+    cap = [Q] * len(csets)
+    holders = []
+    y = [0] * n
+    for i in range(n):
+        b = 1 << i
+        hs = [j for j in range(len(csets)) if csets[j] & b]
+        holders.append(hs)
+        y[i] = Q // max(csets[j].bit_count() for j in hs)
+        for j in hs:
+            cap[j] -= y[i]
+    for i in range(n):
+        d = min(cap[j] for j in holders[i])
+        if d > 0:
+            y[i] += d
+            for j in holders[i]:
+                cap[j] -= d
+    tabs = []
+    for base in range(0, 40, 8):
+        tab = [0] * 256
+        for v in range(1, 256):
+            low = v & -v
+            i = base + low.bit_length() - 1
+            tab[v] = tab[v ^ low] + (y[i] if i < n else 0)
+        tabs.append(tab)
+    t0, t1, t2, t3, t4 = tabs
+    lim = [r * Q for r in range(n + 2)]
+
     # Upper bound: greedy cover.
     u = full
     ub = 0
@@ -124,6 +156,8 @@ def search(sets, need):
     while c:
         lb += 1
         c &= ~nbd[c & -c]
+    w = t0[full & 255] + t1[full >> 8 & 255] + t2[full >> 16 & 255] + t3[full >> 24 & 255] + t4[full >> 32]
+    lb = max(lb, -(-w // Q))
     if lb >= ub:
         return ub
 
@@ -155,9 +189,21 @@ def search(sets, need):
             fail[u] = 2
             return False
         r1 = r - 1
+        L = lim[r1]
+        kids = []
         for s in cs:
             v = u & ~s
-            if not v or dfs(v, r1):
+            if not v:
+                return True
+            if t0[v & 255] + t1[v >> 8 & 255] + t2[v >> 16 & 255] + t3[v >> 24 & 255] + t4[v >> 32] > L:
+                continue
+            for w in kids:
+                if w & ~v == 0:
+                    break
+            else:
+                kids.append(v)
+        for v in kids:
+            if dfs(v, r1):
                 return True
         fail[u] = r
         return False
